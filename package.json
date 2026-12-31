@@ -1,0 +1,12 @@
+{
+  "name": "dapur-manis",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Buku usaha rumahan lintas perangkat dengan PWA dan opsi sinkronisasi satu pemilik.",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node server.cjs",
+    "key": "node -e \"console.log(require('node:crypto').randomBytes(32).toString('base64url'))\"",
+    "test": "node test/model.cjs && node test/pwa.cjs && node test/controller.cjs && node test/sync.cjs"
+  }
+}

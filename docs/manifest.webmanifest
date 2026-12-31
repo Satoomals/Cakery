@@ -1,0 +1,37 @@
+{
+  "id": "./",
+  "name": "Dapur Manis",
+  "short_name": "Dapur Manis",
+  "lang": "id",
+  "description": "Pencatatan belanja, resep, stok, produksi, penjualan, dan laba kotor untuk usaha rumahan.",
+  "categories": [
+    "business",
+    "food",
+    "productivity"
+  ],
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#fffaf2",
+  "background_color": "#fffaf2",
+  "icons": [
+    {
+      "src": "./assets/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icon-maskable.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ]
+}
