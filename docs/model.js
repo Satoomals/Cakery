@@ -24,6 +24,19 @@ const ok=(v,msg)=>{if(!v)throw Error(msg)};
 const validNum=(n,pos=false)=>Number.isFinite(n)&&n<=1e12&&(pos?n>=1e-6:n>=0);
 const isDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&iso(day(s))===s;
 const validString=(x,len=80)=>typeof x==='string'&&x.length<=len;
+// Kolom opsional menjaga kompatibilitas dengan cadangan dan resep lama.
+const foodNames=['Risoles mayo','Kukis','Nastar','Kastengel','Brownies','Donat','Kue stroberi','Cupcake','Croissant','Roti tawar','Puding','Dessert cup','Bolu gulung','Cheesecake','Pancake','Boba'];
+const validEmoji=x=>validString(x,24)&&/^\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*$/u.test(x);
+const validIcon=x=>x==='auto'||(Number.isInteger(x)&&x>=0&&x<foodNames.length)||validEmoji(x);
+const validSteps=steps=>Array.isArray(steps)&&steps.length<=60&&steps.every(t=>
+ t&&validString(t.title,90)&&t.title.trim()&&validString(t.note,800)&&Number.isInteger(t.seconds)&&t.seconds>=0&&t.seconds<=86400);
+const puddingSteps=()=>[
+ {title:'Siapkan bahan dan cup',note:'Timbang bahan sesuai jumlah batch. Susun cup di atas nampan.',seconds:0},
+ {title:'Masak puding',note:'Aduk terus dan ikuti petunjuk pada kemasan. Durasi ini hanya contoh.',seconds:480},
+ {title:'Tuang dan dinginkan',note:'Bagi rata ke setiap cup. Tunggu sampai puding set sebelum menambahkan vla.',seconds:1800},
+ {title:'Tambahkan vla',note:'Tuang vla, pasang tutup dan hitung hasil aktual.',seconds:0}
+];
+
 function validate(db){
  const bad='Format catatan tidak sesuai. Pilih cadangan dari aplikasi ini.';
  ok(db&&db.version===1&&validString(db.brand,60)&&db.brand.trim()&&validString(db.owner,45)&&['items','menus','logs'].every(k=>Array.isArray(db[k])),bad);
@@ -44,6 +57,8 @@ function validate(db){
  for(const i of db.items)ok(UNITS.includes(i.unit)&&[i.start,i.cost,i.low].every(v=>validNum(v)),bad);
  for(const m of db.menus){
   ok(YIELDS.includes(m.unit)&&validNum(m.price)&&validNum(m.lo,true)&&validNum(m.hi,true)&&m.hi>=m.lo&&validString(m.notes,2500),bad);
+  ok(m.icon===undefined||validIcon(m.icon),'Ikon menu tidak dikenali.');
+  ok(m.routine===undefined||validSteps(m.routine),'Periksa langkah dan durasi pembuatan.');
   checkRecipe(m.lines,m.base)
  }
  for(const x of db.logs){
@@ -107,7 +122,7 @@ function getDemo(){
   db.logs.push({id:uid(),type:'buy',date:today(),item:i.id,qty,unit:buyUnit||unit,total,note:'Contoh belanja awal'});
   return {item:i.id,qty:amount,per:j===5}
  });
- const m={id:uid(),name:'Puding Vla',unit:'cup',price:5000,lo:40,hi:44,notes:'Masak puding sesuai petunjuk pada kemasan. Tuang ke cup, dinginkan, lalu tambahkan vla. Sesuaikan takaran dengan resep dapurmu.',base:lines[0].item,lines};
+ const m={id:uid(),name:'Puding Vla',icon:10,routine:puddingSteps(),unit:'cup',price:5000,lo:40,hi:44,notes:'Masak puding sesuai petunjuk pada kemasan. Tuang ke cup, dinginkan, lalu tambahkan vla. Sesuaikan takaran dengan resep dapurmu.',base:lines[0].item,lines};
  db.menus.push(m);
  db.logs.push({id:uid(),date:today(),type:'make',menu:m.id,qty:42,batch:1,base:m.base,lines:copy(lines),note:'Contoh produksi pagi ini'});
  db.logs.push({id:uid(),date:today(),type:'sell',menu:m.id,qty:25,price:5000,note:'Contoh penjualan'});

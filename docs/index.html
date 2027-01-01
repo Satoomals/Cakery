@@ -7,7 +7,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="description" content="Buku catatan usaha rumahan untuk stok, resep, belanja, produksi dan penjualan. Bisa dipakai offline di perangkat ini.">
+<meta name="description" content="Buku catatan usaha rumahan untuk stok, resep, timer pembuatan, belanja, produksi dan penjualan. Bisa dipakai offline di perangkat ini.">
 <title>Dapur Manis</title>
 <meta name="dapur-sync" content="off">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -20,10 +20,9 @@
 </head>
 <body>
 <aside id="rail"></aside>
-<header id="mobile"></header>
 <nav id="dock" aria-label="Navigasi bawah"></nav>
-<main id="main" tabindex="-1"></main>
-<dialog id="dialog" aria-labelledby="sheetTitle"><div id="sheet"></div></dialog>
+<div id="appViewport"><header id="mobile"></header><main id="main" tabindex="-1"></main></div>
+<dialog id="dialog" aria-labelledby="sheetTitle"><div id="shade" aria-hidden="true"></div><div id="sheet"></div></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <input type="file" id="backupFile" accept=".json,application/json" hidden>
 <noscript>Aktifkan JavaScript untuk membuka catatan dapur.</noscript>

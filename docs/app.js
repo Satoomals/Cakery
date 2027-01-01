@@ -5,6 +5,12 @@
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const paths={
+ kitchen:'<circle cx="12" cy="14" r="8.5"/><path d="M9 2h6m-3 0v3M18 7l2-2M12 9v5l3 2"/>',
+ arrowUp:'<path d="m6 11 6-6 6 6M12 6v13"/>',
+ arrowDown:'<path d="m6 13 6 6 6-6M12 18V5"/>',
+ play:'<path fill="currentColor" d="m6 4 13 8-13 8z"/>',
+ pause:'<path stroke-width="4" d="M8 5v14M16 5v14"/>',
+ sound:'<path d="M3 9v6h4l5 5V4L7 9H3m13 0q3 3 0 6m3-9q6 6 0 12"/>',
  home:'<path d="m3 10 8-7q1-1 2 0l8 7v9q0 2-2 2h-4v-6a3 3 0 0 0-6 0v6H5q-2 0-2-2z"/>',
  dashboard:'<rect x="3" y="13" width="4" height="8" rx="1.5"/><rect x="10" y="3" width="4" height="18" rx="1.5"/><rect x="17" y="8" width="4" height="13" rx="1.5"/>',
  stock:'<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/>',
@@ -85,11 +91,40 @@ const submit=label=>`<button class="btn primary" type="submit">${label}</button>
 const editFoot=(label,id,remove)=>`${id?iconBtn(remove,'trash','Hapus','danger'):''}${btn('close','Batal','ghost')}${submit(label)}`;
 const goBtn=(dest,label)=>btn('nav:'+dest,label+ic('right',17),'link');
 const menuPic=m=>lc(m.name).includes('puding')?8:/cake|kue|tart|bolu|brown/i.test(m.name)?3:6;
+const foodMatches=[/risol|lumpia|kroket/,/kukis|cookie|sagu|putri salju|^kue kering$/,/nastar/,/kast[eé]n?gel|kaas/,/brown/,/donat|donut/,/stroberi|strawberry|tart/,/cupcake|muffin/,/croissant|kroisan/,/roti|bread|toast/,/puding|pudding|flan|agar/,/tiramisu|dessert|parfait/,/gulung|bolu|pandan/,/cheese|keju/,/pancake|panekuk|serabi/,/boba|kopi|tea|teh/];
+function menuArt(m){
+ if(!m)return art(6);
+ let pick=m.icon??'auto';
+ if(pick==='auto')pick=foodMatches.findIndex(pattern=>pattern.test(lc(m.name)));
+ if(Number.isInteger(pick)&&validIcon(pick))return `<span class="art foodPic" style="--x:${(pick%4)*100/3}%;--y:${Math.floor(pick/4)*100/3}%" aria-hidden="true"></span>`;
+ if(validEmoji(pick))return `<span class="art foodEmoji" aria-hidden="true">${esc(pick)}</span>`;
+ return art(menuPic(m))
+}
+function iconField(m){
+ const icon=m?.icon??'auto',custom=validEmoji(icon);
+ const automatic=icon==='auto';
+ return `<fieldset class="iconField"><legend class="label">Ikon resep</legend>
+ <div class="iconTop"><label><input type="radio" name="food" value="auto" ${automatic?'checked':''}><span>Otomatis</span></label>
+ <span id="iconName" aria-live="polite"></span></div>
+ <div class="foodGrid">${foodNames.map((name,i)=>`<label title="${name}"><input type="radio" name="food" value="${i}" aria-label="${name}" ${icon===i?'checked':''}><span>${menuArt({icon:i})}</span></label>`).join('')}</div>
+ <label class="customFood"><input type="radio" name="food" value="custom" ${custom?'checked':''} aria-label="Emoji sendiri"><span>Emoji sendiri</span>${text('emoji',custom?icon:'','Misal 🥟',24,'aria-label="Emoji resep"')}</label></fieldset>`
+}
+function pickedIcon(v){
+ if(v.food==='custom')return v.emoji;
+ return v.food==='auto'?'auto':Number(v.food)
+}
+function previewIcon(v,el){
+ if(el?.name==='emoji'){
+  v.food='custom';$('#panel [name=food][value=custom]').checked=true
+ }
+ const icon=pickedIcon(v),label=icon==='auto'?'Sesuai nama':v.food==='custom'?'Emoji sendiri':foodNames[icon];
+ $('#iconName').innerHTML=menuArt({icon,name:v.name})+esc(label)
+}
 const badgeDemo=()=>demo?`<span class="demoTag">${ic('sparkle',14)} Simulasi</span>`:'';
 
 /* app */
-let db=fresh(),live=null,model,demo=false,stored=null,mode='saved',warning='',view='home',filter='',query='',limit=30,period='month',anchor=today(),fromDate='',toDate='',installEvent=null;
-const destinations=[['home','Beranda','Beranda'],['dashboard','Dashboard','Dashboard'],['stock','Stok bahan','Stok'],['menus','Menu & resep','Menu'],['history','Riwayat','Riwayat']];
+let db=fresh(),live=null,model,demo=false,stored=null,mode='saved',warning='',view='home',filter='',query='',limit=30,period='week',anchor=today(),fromDate='',toDate='',installEvent=null;
+const destinations=[['home','Beranda','Beranda'],['dashboard','Dashboard','Dashboard'],['stock','Stok bahan','Stok'],['menus','Menu & resep','Menu'],['kitchen','Mode Pembuatan','Masak'],['history','Riwayat','Riwayat']];
 const tasks=[['item','Tambah bahan'],['buy','Catat belanja'],['menu','Buat menu'],['make','Catat produksi'],['sell','Catat penjualan'],['recipe','Tambah bahan resep']];
 const logNames={buy:'Belanja',make:'Produksi',sell:'Penjualan'}, logArt={buy:2,make:4,sell:5};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
@@ -136,48 +171,105 @@ function readOtherTab(){
  load();render();notify('Catatan diperbarui dari tab lain.')
 }
 addEventListener('storage',e=>{if(e.key===DB_KEY)readOtherTab()});
-let ctx=null,closeTimer,focusBefore,stack=[];
-const clickPanel=(el)=>!!el.closest('#sheet');
+let ctx=null,focusBefore,stack=[],hiding=false,backdropDown=false;
+const clickPanel=el=>!!el.closest('#sheet');
+const appViewport=$('#appViewport'),shade=$('#shade');
 function showError(txt){
  const el=$('#formError');if(!el)return;
- el.hidden=false;el.textContent=txt;
- if(!reduce.matches)el.animate([{transform:'translateX(0)'},{transform:'translateX(-4px)'},{transform:'translateX(4px)'},{transform:'translateX(0)'}],{duration:240})
+ el.hidden=false;el.textContent=txt
 }
-function switchSheet(){
- if(reduce.matches)return;
- sheet.firstElementChild?.animate([{opacity:0,transform:'translateX(9px)'},{opacity:1,transform:'translateX(0)'}],{duration:310,easing:'cubic-bezier(.22,1,.36,1)'})
+// Satu siklus transisi. Jangan menumpuk transform sentuhan, transisi CSS, atau timer tutup.
+let motionID=0,animations=[],resizeJob=0,watchdog=0;
+function fitPanel(){
+ if(!dialog.open||hiding)return;
+ const vp=window.visualViewport;
+ if(!vp||vp.scale!==1)return;
+ dialog.style.setProperty('--panel-h',Math.floor(vp.height)+'px');
+ dialog.style.setProperty('--panel-y',Math.floor(vp.offsetTop)+'px');
+ dialog.classList.toggle('compact',vp.height<480);
+ const field=document.activeElement;
+ if(field?.matches('input:not([type=radio]),textarea,select')&&sheet.contains(field)){
+  const body=$('.panelBody',sheet),box=body.getBoundingClientRect(),rect=field.getBoundingClientRect();
+  if(rect.bottom>box.bottom-8)body.scrollTop+=rect.bottom-box.bottom+8;
+  else if(rect.top<box.top+8)body.scrollTop+=rect.top-box.top-8
+ }
 }
-function panel({title,body,foot='',save,action,refresh,sub='',nested=false,custom='',canDrag=true}){
- clearTimeout(closeTimer);
- const already=dialog.open&&dialog.classList.contains('open');
- if(already&&nested){stack.push([ctx,sheet.firstElementChild,$('.panelBody',sheet).scrollTop])}else stack=[];
- ctx={action,save,refresh,canDrag};
- sheet.style.cssText='';
+function fitSoon(){
+ if(resizeJob||!dialog.open)return;
+ resizeJob=requestAnimationFrame(()=>{resizeJob=0;fitPanel()})
+}
+for(const event of ['resize','scroll'])window.visualViewport?.addEventListener(event,fitSoon);
+window.addEventListener('resize',fitSoon);
+function movePanel(kind,done=()=>{}){
+ clearTimeout(watchdog);
+ const id=++motionID,closing=kind==='exit',swapping=kind==='swap';
+ const mobile=matchMedia('(max-width:680px)').matches;
+ const visible={opacity:1,transform:'translate3d(0,0,0)'};
+ const hidden={opacity:0,transform:mobile?`translate3d(0,${closing?52:84}px,0)`:'translate3d(0,16px,0) scale(.977)'};
+ const current=closing?{transform:getComputedStyle(sheet).transform,opacity:getComputedStyle(sheet).opacity}:visible;
+ const alpha=closing?getComputedStyle(shade).opacity:0;
+ animations.forEach(a=>a.cancel());animations=[];
+ if(reduce.matches||document.hidden||!sheet.animate){done();return}
+ // Jika segera dibatalkan, panel kembali dari posisi terakhir tanpa melompat.
+ const duration=swapping?235:closing?Math.round(120+90*Number(current.opacity)):mobile?450:370;
+ const easing=closing?'cubic-bezier(.36,0,.72,.32)':'cubic-bezier(.18,.86,.24,1)';
+ const target=swapping?sheet.firstElementChild:sheet;
+ const frames=swapping?[{opacity:.5,transform:'translate3d(0,6px,0)'},visible]:closing?[current,hidden]:[hidden,visible];
+ animations.push(target.animate(frames,{duration,easing,fill:'both'}));
+ if(!swapping)animations.push(shade.animate([{opacity:alpha},{opacity:closing?0:1}],{duration:Math.min(duration,285),easing:'ease',fill:'both'}));
+ // Abaikan event milik panel sebelumnya, termasuk ketika browser menghentikan animasi.
+ const group=animations;
+ function settle(){
+  if(id!==motionID||group!==animations)return;
+  clearTimeout(watchdog);animations=[];
+  done();group.forEach(a=>a.cancel())
+ }
+ Promise.all(group.map(a=>a.finished)).then(settle,settle);
+ // Hanya digunakan jika timeline animasi browser macet.
+ watchdog=setTimeout(settle,duration+48)
+}
+function panel({title,body,foot='',save,action,refresh,sub='',nested=false,custom=''}){
+ const already=dialog.open&&!hiding;
+ if(already&&nested)stack.push([ctx,sheet.firstElementChild,$('.panelBody',sheet).scrollTop,document.activeElement]);
+ else stack=[];
+ hiding=false;backdropDown=false;
+ ctx={action,save,refresh};
  sheet.innerHTML=`<form class="panel ${custom}" id="panel">
- <div class="panelHead"><div class="grab"></div><div class="headrow">${stack.length?iconBtn('back','prev','Kembali'):''}<div class="grow">${badgeDemo()}<h2 id="sheetTitle">${title}</h2></div>${iconBtn('close','close','Tutup')}</div>${sub?`<p>${sub}</p>`:''}</div>
+ <div class="panelHead"><div class="headrow">${stack.length?iconBtn('back','prev','Kembali'):''}<div class="grow">${badgeDemo()}<h2 tabindex="-1" autofocus id="sheetTitle">${title}</h2></div>${iconBtn('close','close','Tutup')}</div>${sub?`<p>${sub}</p>`:''}</div>
  <div class="panelBody">${body}</div>
  <div class="error" id="formError" role="alert" hidden></div>
  ${foot?`<div class="foot">${foot}</div>`:''}</form>`;
- if(!dialog.open){focusBefore=document.activeElement;document.body.classList.add('modal');dialog.showModal()}
- if(!already){void sheet.offsetHeight;dialog.classList.add('open')}else switchSheet();
- const bodyEl=$('.panelBody',sheet);bodyEl.scrollTop=0;
- if(refresh)refresh(readForm(),null);
+ if(!dialog.open){
+  focusBefore=document.activeElement;document.body.classList.add('modal');dialog.showModal()
+ }
+ $('#sheetTitle').focus({preventScroll:true});
+ refresh?.(readForm(),null);
+ $('.panelBody',sheet).scrollTop=0;
+ fitPanel();movePanel(already?'swap':'open')
 }
 function backPanel(){
+ if(hiding)return;
  if(!stack.length)return closePanel();
- const [old,node,y]=stack.pop();ctx=old;sheet.replaceChildren(node);$('.panelBody',sheet).scrollTop=y;switchSheet()
+ const [old,node,y,focus]=stack.pop();ctx=old;sheet.replaceChildren(node);
+ (node.contains(focus)&&focus.matches('button')?focus:$('#sheetTitle')).focus({preventScroll:true});
+ $('.panelBody',sheet).scrollTop=y;fitPanel();movePanel('swap')
 }
 function closePanel(){
- if(!dialog.open)return;
- sheet.style.cssText='';dialog.classList.remove('open');ctx=null;stack=[];
- clearTimeout(closeTimer);
- closeTimer=setTimeout(()=>{
-  if(dialog.classList.contains('open'))return;
-  dialog.close();sheet.innerHTML='';document.body.classList.remove('modal');focusBefore?.focus?.({preventScroll:true})
- },reduce.matches?0:320)
+ if(!dialog.open||hiding)return;
+ hiding=true;ctx=null;stack=[];
+ movePanel('exit',()=>{
+  hiding=false;dialog.close();sheet.replaceChildren();
+  document.body.classList.remove('modal');
+  if(focusBefore?.isConnected)focusBefore.focus({preventScroll:true})
+ })
 }
 dialog.addEventListener('cancel',e=>{e.preventDefault();stack.length?backPanel():closePanel()});
-dialog.addEventListener('click',e=>{if(e.target===dialog)closePanel()});
+dialog.addEventListener('pointerdown',e=>{backdropDown=e.target===dialog});
+dialog.addEventListener('pointercancel',()=>{backdropDown=false});
+dialog.addEventListener('click',e=>{
+ if(backdropDown&&e.target===dialog)closePanel();
+ backdropDown=false
+});
 dialog.addEventListener('submit',e=>{
  e.preventDefault();if(!ctx?.save)return;
  try{ctx.save(readForm())}catch(ex){showError(ex.message)}
@@ -186,14 +278,6 @@ dialog.addEventListener('input',e=>{
  if(!ctx)return;fmtPrice(e.target);$('#formError').hidden=true;
  try{ctx.refresh?.(readForm(),e.target)}catch(ex){showError(ex.message)}
 });
-let drag=null;
-sheet.addEventListener('pointerdown',e=>{
- if(!ctx?.canDrag||!matchMedia('(max-width:680px)').matches||!e.target.closest('.panelHead')||e.target.closest('button'))return;
- drag={y:e.clientY,t:performance.now(),dy:0};sheet.setPointerCapture(e.pointerId);sheet.style.transition='none'
-});
-sheet.addEventListener('pointermove',e=>{if(drag){drag.dy=Math.max(0,e.clientY-drag.y);sheet.style.transform=`translateY(${drag.dy}px)`}});
-function dragEnd(e){if(!drag)return;const {dy,t}=drag;drag=null;sheet.style.cssText='';if(e.type==='pointerup'&&(dy>118||(dy>42&&dy/(performance.now()-t)>.55)))closePanel()}
-sheet.addEventListener('pointerup',dragEnd);sheet.addEventListener('pointercancel',dragEnd);
 function confirmPanel(title,body,label,fn,danger=false,action=null){
  panel({title,body,foot:btn('back','Batal','ghost')+`<button class="btn ${danger?'red':'primary'}" type="submit">${label}</button>`,nested:true,save:fn,action})
 }
@@ -233,11 +317,12 @@ function homePage(){
 }
 function render(motion=false){
  paintRail();
- const page={home:homePage,dashboard:dashPage,stock:stockPage,menus:menusPage,history:historyPage}[view];
+ reconcileCook();
+ const page={home:homePage,dashboard:dashPage,stock:stockPage,kitchen:kitchenPage,menus:menusPage,history:historyPage}[view];
  const flag=demo?`<div class="demoBanner">${ic('sparkle',21)}<div class="grow"><b>Simulasi Puding Vla</b><small>Catatan asli tetap aman.</small></div>${btn('endDemo','Akhiri simulasi'+ic('exit',16),'soft small')}</div>`:
  warning?hint(esc(warning),'bad','danger'):'';
- main.innerHTML=`<div class="canvas"><div id="syncStrip" hidden></div>${flag}<div class="page ${view} ${motion?'enter':''}">${page()}</div></div>`;
- paintSync();if(motion&&!reduce.matches)animateValues()
+ main.innerHTML=`<div class="canvas"><div id="syncStrip" hidden></div>${flag}${cookStrip()}<div class="page ${view} ${motion?'enter':''}">${page()}</div></div>`;
+ paintSync();paintTimer();if(motion&&!reduce.matches)animateValues()
 }
 function animateValues(){
  const nums=$$('[data-money]',main);
@@ -252,18 +337,19 @@ function animateValues(){
 function go(name){
  if(dialog.open){focusBefore=main;closePanel()}
  view=name;query='';filter='';limit=30;fromDate=toDate='';
- render(true);main.focus({preventScroll:true});window.scrollTo(0,0);requestAnimationFrame(()=>window.scrollTo(0,0))
+ render(true);main.focus({preventScroll:true});appViewport.scrollTop=0
 }
-function demoStart(){
+function demoStart(kitchen=false){
  if(demo)return makeForm();
- live=db;demo=true;db=getDemo();db.brand=live.brand;db.owner=live.owner;
- model=calculate(db);period='month';anchor=today();go('home');makeForm(null,db.menus[0].id,true)
+ if(cook?.phase==='running'){go('kitchen');notify('Jeda timer sebelum membuka simulasi.');return}
+ live=db;demo=true;keepCook=cook;cook=null;db=weekDemo();db.brand=live.brand;db.owner=live.owner;
+ model=calculate(db);period='week';anchor=today();if(kitchen==='dashboard')return go('dashboard');if(kitchen===true)return go('kitchen');go('home');makeForm(null,db.menus[0].id,true)
 }
 function demoEnd(){
  if(!demo)return;
- demo=false;db=live;live=null;model=calculate(db);
+ demo=false;cook=keepCook;keepCook=null;db=live;live=null;model=calculate(db);
  if(mode==='saved')load();
- anchor=today();period='month';go('home');notify('Kembali ke catatan usahamu')
+ anchor=today();period='week';go('home');notify('Kembali ke catatan usahamu')
 }
 
 /* records */
@@ -309,7 +395,7 @@ function buyForm(x=null,id='',extra={}){
 function wizardMissing(title,message,cta,fn){
  panel({title,body:`<div class="wizard">${art(6)}<p>${message}</p></div>`,foot:btn('close','Batal','ghost')+submit(cta),save:fn})
 }
-function makeForm(x=null,id='',trial=false,after=null){
+function makeForm(x=null,id='',trial=false,after=null,session=null){
  if(!db.menus.length)return menuForm('',i=>makeForm(null,i,false,after),'Buat menu dan resepnya untuk mencatat produksi.');
  const selected=dish(x?.menu||id)||model.menus.find(m=>m.lines.length)||model.menus[0];
  if(!selected.lines.length&&!x&&db.menus.length===1)return recipeForm(selected.id,i=>makeForm(null,i,false,after));
@@ -318,10 +404,10 @@ function makeForm(x=null,id='',trial=false,after=null){
  const calcBatch=v=>v.method==='batch'?v.amount:v.amount/baseLine().qty;
  const potName=()=>rawMap(base)?.name||'Bahan';
  const previewHeader=trial?`<div class="trialHead">${art(8)}<div><h3>Puding Vla</h3><p>Ubah jumlah bungkus untuk melihat kebutuhan bahan dan modal.</p></div></div>`:'';
- const regularMenu=x?`<div class="fixedDish">${esc(m.name)}${pill('Resep saat dicatat')}</div>`:field('Menu',select('menu',listOpts(db.menus),m.id));
+ const regularMenu=session?`<div class="fixedDish">${esc(m.name)}${pill('Mode Pembuatan')}</div>`:x?`<div class="fixedDish">${esc(m.name)}${pill('Resep saat dicatat')}</div>`:field('Menu',select('menu',listOpts(db.menus),m.id));
  function controls(){
   if(!lines.length)return `<div class="hint">${ic('info',18)}<span>Menu ini belum punya resep. ${btn('needRecipe','Isi resep','link')}</span></div>`;
-  const b=x?.batch||1;
+  const b=x?.batch||session?.batch||1;
   return `<div class="method" id="methods"><label><input type="radio" name="method" value="base" checked><span>Jumlah bahan</span></label><label><input type="radio" name="method" value="batch"><span>Jumlah batch</span></label></div>
   <div id="byBase"></div><div id="yieldTip" class="assist"></div>`+
   field('Hasil aktual',num('qty',x?.qty||defaultYield(m,b),m.unit),'Sesuaikan dengan jumlah yang benar-benar jadi.')+
@@ -342,7 +428,7 @@ function makeForm(x=null,id='',trial=false,after=null){
   const save=$('#panel [type=submit]');save.disabled=!lines.length;
   if(!lines.length)return;
   if(!$('#f-amount')){
-   methodControls('base',x?.batch||1);v=readForm()
+   methodControls('base',x?.batch||session?.batch||1);v=readForm()
   }
   if(e?.name==='method'){
    const b=v.method==='base'?v.amount:v.amount/baseLine().qty;
@@ -362,7 +448,7 @@ function makeForm(x=null,id='',trial=false,after=null){
  }
  panel({title:trial?'Simulasi produksi':x?'Ubah produksi':'Catat produksi',
  body:previewHeader+(trial?'':regularMenu)+`<div id="cookInputs">${controls()}</div>`+fieldDate(x?.date)+notesField(x)+
- (trial?hint('Takaran dan harga di sini hanya contoh. Sudah ada contoh belanja, 42 cup jadi, dan 25 cup terjual. Semua perubahan di mode ini tetap terpisah.'):''),
+ (trial?hint('Takaran dan harga di sini hanya contoh. Sudah ada contoh belanja, 42 cup jadi, dan 25 cup terjual dalam 7 hari. Semua perubahan di mode ini tetap terpisah.'):''),
  foot:logFoot('make',x,trial?'Simpan simulasi':''),refresh,
  action(a,arg){
   if(a==='setQty'){$('#f-amount').value=arg.replace('.',',');auto=true;refresh(readForm(),$('#f-amount'));return true}
@@ -420,7 +506,7 @@ function logDetail(id){
  t.type==='make'?line('Batch',q(t.batch))+line('Modal produksi',money(t.cost),'big')+line('Modal per '+t.unit,money(t.cost/t.qty)):
  line('Harga per '+t.unit,money(t.price))+line('Total penjualan',money(t.total))+line('Modal produk terjual',money(t.cost))+line('Laba kotor',money(t.profit),'big');
  panel({title:'Detail '+logNames[t.type].toLowerCase(),sub:fullDate(t.date),
- body:`<div class="trialHead">${art(logArt[t.type])}<div><h3>${esc(t.name)}</h3><p>${q(t.qty)} ${t.unit}</p></div></div><div class="preview">${detail}</div>`+
+ body:`<div class="trialHead">${t.menu?menuArt(dish(t.menu)):art(logArt[t.type])}<div><h3>${esc(t.name)}</h3><p>${q(t.qty)} ${t.unit}</p></div></div><div class="preview">${detail}</div>`+
  (t.parts?`<div><h3>Bahan terpakai</h3>${t.parts.map(p=>line(esc(p.name)+' · '+q(p.qty)+' '+p.unit,money(p.cost))).join('')}</div>`:'')+
  (t.note?`<div><h3>Catatan</h3><p class="pre">${esc(t.note)}</p></div>`:''),
  foot:iconBtn('removeLog:'+id,'trash','Hapus catatan','danger')+btn('editLog','Ubah catatan'),
@@ -440,6 +526,7 @@ function deleteEntry(table,id){
  const msg=table==='logs'?'Stok, modal, dan laba akan dihitung ulang.':`<b>${esc(o.name)}</b> akan dihapus${table==='menus'?' bersama resepnya':''}.`;
  confirmPanel(`Hapus ${t}?`,`<p>${msg} Tindakan ini tidak bisa dibatalkan.</p>`,'Hapus',()=>{
   if(table==='items')ok(!itemInUse(id),'Bahan ini masih digunakan di resep atau riwayat.');
+  if(table==='menus')ok(cook?.menu!==id,'Akhiri Mode Pembuatan untuk menu ini terlebih dahulu.');
   if(table==='menus')ok(!menuInUse(id),'Menu ini masih digunakan di riwayat.');
   finish(d=>d[table]=d[table].filter(o=>o.id!==id),'Berhasil dihapus')
  },true)
@@ -465,7 +552,7 @@ function itemForm(id='',next=null,nested=false,reason=''){
 function menuForm(id='',next=null,reason=''){
  const m=byId(db.menus,id),lock=m&&menuInUse(id);
  panel({title:m?'Ubah menu':'Buat menu',sub:reason||'Satu menu bisa punya resep, satuan hasil, dan harga sendiri.',
- body:field('Nama menu',text('name',m?.name,'Misalnya Puding Vla atau Risol Mayo'))+
+ body:field('Nama menu',text('name',m?.name,'Misalnya Risoles Mayo'))+iconField(m)+
  pair(field('Satuan hasil',select('unit',YIELDS,m?.unit||'cup',lock?'disabled':'')),field('Harga jual per unit',price('price',m?.price||'')))+
  `<div class="groupTitle">Hasil untuk 1 batch</div>`+
  pair(field('Hasil minimum',num('lo',m?.lo||'','','Misal 40')),field('Hasil maksimum',num('hi',m?.hi||'','','Misal 44')))+
@@ -473,13 +560,16 @@ function menuForm(id='',next=null,reason=''){
  field('Cara membuat <em>opsional</em>',area('notes',m?.notes,'Catat langkah atau tips memasak…'))+
  (lock?hint('Perubahan harga dan resep hanya berlaku untuk catatan berikutnya.'):''),
  foot:m?editFoot('Simpan menu',id,'removeMenu:'+id):btn('menuOnly','Isi resep nanti','ghost')+submit('Simpan & isi resep'),
+ refresh:previewIcon,
  action(a){if(a==='menuOnly'){saveMenu(readForm(),false);return true}},
  save(v){saveMenu(v,true)}});
  function saveMenu(v,proceed){
   const name=ruleName(v.name,'Nama menu'),unit=lock?m.unit:v.unit;
   natural(v.lo,'Isi hasil minimum lebih dari 0.');natural(v.price,'Periksa harga jual.',false);
   const hi=$('#f-hi').value?v.hi:v.lo;ok(hi>=v.lo&&validNum(hi,true),'Hasil maksimum tidak boleh kurang dari minimum.');
-  const item={id:id||uid(),name,unit,price:v.price,lo:v.lo,hi,notes:v.notes,lines:m?.lines||[],base:m?.base||''};
+  const icon=pickedIcon(v);
+  ok(validIcon(icon),'Pilih ilustrasi atau masukkan satu emoji makanan.');
+  const item={id:id||uid(),icon,routine:m?.routine||[],name,unit,price:v.price,lo:v.lo,hi,notes:v.notes,lines:m?.lines||[],base:m?.base||''};
   finish(d=>put(d.menus,item),'Menu disimpan',!m&&proceed?()=>recipeForm(item.id,next):null)
  }
 }
@@ -497,7 +587,7 @@ function linePreview(lines,batch,qty,raw=model.raw){
 function pickMenu(title,callback,afterRecipe=null){
  if(!db.menus.length)return menuForm('',afterRecipe,'Buat menu pertama dan isi resepnya untuk melanjutkan.');
  if(db.menus.length===1)return callback(db.menus[0].id);
- panel({title,body:`<div class="rows">${db.menus.map(m=>rowBtn('pick:'+m.id,'',esc(m.name),m.lines.length+' bahan · '+yieldRange(m),art(menuPic(m)))).join('')}</div>`,
+ panel({title,body:`<div class="rows">${db.menus.map(m=>rowBtn('pick:'+m.id,'',esc(m.name),m.lines.length+' bahan · '+yieldRange(m),menuArt(m))).join('')}</div>`,
  action(a,id){if(a==='pick'){callback(id);return true}}})
 }
 function recipeForm(id='',next=null){
@@ -577,7 +667,7 @@ function itemDetail(id){
 function menuDetail(id){
  const m=dish(id),est=defaultYield(m,1),p=linePreview(m.lines,1,est),cost=m.lines.length?p.total:null;
  panel({title:esc(m.name),sub:`${q(m.stock)} ${m.unit} siap jual · ${money(m.price)} per ${m.unit}`,
- body:`<div class="flexActions">${btn('menu:'+id,ic('edit',16)+'Ubah menu','ghost small')}${btn('recipe:'+id,m.lines.length?'Ubah resep':'Isi resep','soft small')}</div>`+
+ body:`<div class="trialHead">${menuArt(m)}<div class="grow">${btn('cookMenu:'+id,ic('kitchen',18)+'Mode Pembuatan','soft')}</div></div><div class="flexActions">${btn('menu:'+id,ic('edit',16)+'Ubah menu','ghost small')}${btn('recipe:'+id,m.lines.length?'Ubah resep':'Isi resep','soft small')}</div>`+
  (m.lines.length?`<div class="preview">${line('Perkiraan hasil 1 batch',yieldRange(m))}${line('Estimasi modal 1 batch',money(cost),'big')}${line('Modal per '+m.unit,cost===null?'–':money(cost/est))}${line('Laba kotor per '+m.unit,cost===null||!m.price?'–':money(m.price-cost/est))}</div>
  <div><h3>Takaran 1 batch</h3>${m.lines.map((l,j)=>`<div class="line"><div>${esc(rawMap(l.item).name)}${m.base===l.item?' '+pill('Patokan'):''}<small>${q(l.qty)} ${rawMap(l.item).unit}${l.per?' per '+m.unit:''}</small></div><b>${money(p.parts[j].cost)}</b></div>`).join('')}
  <small>Estimasi memakai ${q(est)} ${m.unit} dan harga rata-rata stok. Biaya aktual mengikuti hasil produksi.</small></div>`:hint('Isi resep agar bahan terpakai dan biaya produksi dapat dihitung.'))+
@@ -614,12 +704,12 @@ function menuResults(){
  const menus=model.menus.filter(i=>matches(i.name)&&(!filter||(filter==='ready'?i.stock>0:!i.lines.length)));
  if(!menus.length)return noMatches();
  return `<div class="menuGrid">${menus.map(m=>`<div class="card menuCard"><button type="button" class="menuOpen" data-do="menuDetail:${m.id}">
-  ${art(menuPic(m))}<div class="grow"><h3>${esc(m.name)}</h3><small>${m.price?money(m.price)+' / '+m.unit:'Belum ada harga'} · ${m.lines.length} bahan</small>
+  ${menuArt(m)}<div class="grow"><h3>${esc(m.name)}</h3><small>${m.price?money(m.price)+' / '+m.unit:'Belum ada harga'} · ${m.lines.length} bahan</small>
   ${pill(m.lines.length?q(m.stock)+' '+m.unit+' siap jual':'Isi resep',m.stock?'ok':'warn')}</div>${ic('next',17)}</button>
   <div class="flexActions">${btn('recipe:'+m.id,m.lines.length?'Ubah resep':'Isi resep','ghost small')}${btn('make:'+m.id,'Produksi','soft small')}${m.stock?btn('sell:'+m.id,'Jual','primary small'):''}</div></div>`).join('')}</div>`
 }
 function logsList(list){
- return `<div class="rows">${list.map(t=>`<button type="button" class="entry" data-do="log:${t.id}">${art(logArt[t.type])}<div class="grow">
+ return `<div class="rows">${list.map(t=>`<button type="button" class="entry" data-do="log:${t.id}">${t.menu?menuArt(dish(t.menu)):art(logArt[t.type])}<div class="grow">
  <b>${logNames[t.type]} · ${esc(t.name)}</b><small>${when(t.date)} · ${q(t.qty)} ${t.unit}${t.note?' · '+esc(t.note):''}</small></div>
  <div class="logValue ${t.type==='sell'?'positive':''}"><b>${money(t.type==='make'?t.cost:t.total)}</b><small>${t.type==='make'?'Modal':t.type==='buy'?'Belanja':'Omzet'}</small></div>${ic('next',16)}</button>`).join('')}</div>`
 }
@@ -657,48 +747,111 @@ function changePeriod(n){
  }else anchor=shift(anchor,(period==='week'?7:1)*n);
  if(anchor>today())anchor=today();render()
 }
-function salesChart(sales,start,end){
- let bars=[];
- if(period==='day'){
-  for(const t of sales.slice().reverse())bars.push([t.name,t.total]);
-  if(bars.length>10){
-   const names=[...new Set(sales.map(t=>t.name))];
-   bars=names.map(n=>[n,sum(sales.filter(t=>t.name===n),t=>t.total)]).sort((a,b)=>b[1]-a[1]).slice(0,10)
+// Satu contoh yang sama, dengan 25 cup terjual selama tujuh hari.
+function weekDemo(){
+ const sample=getDemo(),sale=sample.logs.pop();
+ sample.logs.forEach(x=>x.date=shift(today(),-6));
+ [1,4,2,5,3,6,4].forEach((qty,i)=>sample.logs.push({...sale,id:uid(),date:shift(today(),i-6),qty}));
+ return sample
+}
+function salesSeries(sales,start,end,range){
+ const series=new Map();
+ if(range!=='day'){
+  for(let date=start;date<=end;date=shift(date,1)){
+   const dayLabel=range==='week'?dt(date,{weekday:'short'}):Number(date.slice(8));
+   series.set(date,{title:dt(date),label:dayLabel,revenue:0,cost:0,future:date>today()})
   }
- }else{
-  for(let s=start;s<=end;s=shift(s,1))bars.push([s,sum(sales.filter(t=>t.date===s),t=>t.total)]);
  }
- const max=Math.max(...bars.map(b=>b[1]),1);
- if(!sales.length)return `<div class="noChart">${ic('dashboard',32)}<span>Belum ada penjualan di periode ini.</span></div>`;
- return `<div class="bars">${bars.map(([s,v],i)=>{
-  const tip=period==='day'?s:dt(s);
-  const label=period==='day'?String(i+1):period==='week'?dt(s,{weekday:'short'}):i===0||i===bars.length-1||((i+1)%5===0&&i+2<bars.length)?Number(s.slice(8)):'';
-  const h=v>0?Math.max(5,(v/max)*100):1.8;
-  return `<button type="button" class="bar" data-do="bar" data-title="${esc(tip)}" data-amount="${v}" title="${esc(tip)} · ${money(v)}" aria-label="${esc(tip)}, ${money(v)}"><span style="height:${h}%;--j:${i*13}ms" class="${v?'has':''}"></span><small>${label}</small></button>`}).join('')}</div>
-  <p class="chartTip" id="barTip" aria-live="polite">${period==='day'?(sales.length>10?'Pilih batang untuk melihat omzet 10 menu teratas.':'Pilih batang untuk melihat setiap penjualan.'):'Pilih tanggal untuk melihat omzet harian.'}</p>`
+ for(const t of sales){
+  const k=range==='day'?t.menu:t.date;
+  if(!series.has(k))series.set(k,{title:t.name,revenue:0,cost:0});
+  const pt=series.get(k);pt.revenue+=t.total;pt.cost+=t.cost
+ }
+ const arr=[...series.values()];
+ if(range==='day')return arr.sort((x,y)=>y.revenue-x.revenue).slice(0,10).map((bar,i)=>({...bar,label:'#'+(i+1)}));
+ return arr
+}
+function selectDay(el){
+ const chart=el.closest('.plotCard');
+ $$('.salesCol',chart).forEach(b=>b.setAttribute('aria-pressed',String(b===el)));
+ $('.plotDate',chart).textContent=el.dataset.label;
+ $('.plotSales',chart).textContent=money(+el.dataset.sales);
+ $('.plotCost',chart).textContent=money(+el.dataset.cost)
+}
+function salesChart(r,start,end){
+ const perMenu=period==='day',points=salesSeries(r.sales,start,end,period);
+ const title=`<div class="split"><h3>${perMenu?'Omzet per menu':'Tren penjualan'}</h3><div class="legend"><span>Omzet</span><span>Modal terjual</span></div></div>`;
+ if(!r.sales.length)return title+`<div class="noChart">${art(5)}<p>Belum ada penjualan di periode ini.</p>${!demo&&!db.logs.length?btn('dashDemo','Lihat contoh 7 hari','soft small'):btn('sell','Catat penjualan','soft small')}</div>`;
+ const n=points.length,peak=Math.max(...points.map(p=>Math.max(p.revenue,p.cost)),1);
+ const factor=10**Math.floor(Math.log10(peak));
+ const max=Math.ceil(peak*2/factor)*factor/2;
+ const displaySum=v=>v>=1e12?q(+((v/1e12).toFixed(1)))+' T':v>=1e9?q(+((v/1e9).toFixed(1)))+' M':v>=1e6?q(+((v/1e6).toFixed(1)))+' jt':v>=1000?q(+((v/1000).toFixed(1)))+' rb':q(Math.round(v));
+ const pick=perMenu?0:points.reduce((a,p,i)=>p.revenue?i:a,0),p=points[pick];
+ const seen=points.filter(t=>!t.future);
+ const dots=seen.map((t,i)=>[100*(i+.5)/n,100-100*t.cost/max]);
+ const path=dots.map(([x,y],i)=>`${i?'L':'M'}${x} ${y}`).join(' ');
+ const showIndex=i=>period!=='month'||[0,4,9,14,19,24,n-1].includes(i);
+ return title+`<div class="plot">
+ <div class="plotAxis">${[4,3,2,1,0].map(i=>`<span>${displaySum(max*i/4)}</span>`).join('')}</div>
+ <div class="plotContent">
+ <svg class="plotTrace" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="${path}" fill="none" stroke="#805038" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+ ${points.map((v,i)=>{
+  const desc=v.title+', omzet '+money(v.revenue)+', modal terjual '+money(v.cost);
+  const h=v.revenue?Math.max(1.5,v.revenue/max*100):0;
+  return `<button type="button" class="salesCol" data-do="selectDay" data-label="${esc(v.title)}" data-sales="${v.revenue}" data-cost="${v.cost}" title="${esc(v.future?v.title:desc)}" aria-label="${esc(desc)}" aria-pressed="${i===pick}" ${v.future?'disabled':''}>
+  <span class="salesBar" style="height:${h}%"></span>
+  ${v.revenue?`<span class="plotDot" style="bottom:${v.cost/max*100}%"></span>`:''}
+  ${showIndex(i)?`<small>${v.label}</small>`:''}</button>`}).join('')}
+ </div></div>
+ <div aria-live="polite" class="plotTip"><b class="plotDate">${esc(p.title)}</b><span>Omzet <b class="plotSales">${money(p.revenue)}</b></span><span>Modal <b class="plotCost">${money(p.cost)}</b></span></div>`+
+ (perMenu&&new Set(r.sales.map(t=>t.menu)).size>10?'<small>Grafik menampilkan 10 menu dengan omzet tertinggi.</small>':'')
+}
+function splitRevenue(r){
+ const lost=r.profit<0,margin=r.revenue?Math.round(1000*r.profit/r.revenue)/10:0;
+ const slice=r.revenue?Math.min(100,100*r.cost/r.revenue):0;
+ const text=r.revenue?`${q(margin)}%`:'–';
+ return `<div class="split"><h3>Pembagian omzet</h3>${ic('profit',20)}</div>
+ <div class="splitRevenue ${lost?'negative':''}">
+ <div class="donut ${!r.revenue?'quiet':''}" style="--cost:${slice}%"><div><b>${text}</b><small>Margin kotor</small></div></div>
+ <div class="legendAmounts">
+ ${line('Modal terjual',money(r.cost))}${line(lost?'Rugi kotor':'Laba kotor',money(Math.abs(r.profit)))}</div></div>
+ <small>${lost?'Modal produk terjual melebihi omzet.':'Laba kotor adalah omzet dikurangi modal produk terjual.'} Upah, listrik, dan biaya lain belum dihitung.</small>`
+}
+function rankDishes(sales){
+ const ranks=new Map();
+ for(const t of sales){
+  if(!ranks.has(t.menu))ranks.set(t.menu,{m:dish(t.menu),qty:0,rev:0,gp:0});
+  const r=ranks.get(t.menu);r.qty+=t.qty;r.rev+=t.total;r.gp+=t.profit
+ }
+ const list=[...ranks.values()].sort((a,b)=>b.rev-a.rev);
+ if(!list.length)return `<div class="plainState">${art(8)}<p>Menu yang terjual akan muncul di sini.</p></div>`;
+ return `<small class="rankNote">Diurutkan berdasarkan omzet</small><div class="ranks">${list.map((t,i)=>`<button type="button" class="rankItem" data-do="menuDetail:${t.m.id}">
+ ${menuArt(t.m)}<span class="grow"><b>${esc(t.m.name)}</b><small>${q(t.qty)} ${t.m.unit} terjual</small>
+ <span class="rankTrack"><span style="width:${t.rev/list[0].rev*100}%"></span></span></span>
+ <span class="logValue"><b>${money(t.rev)}</b><small>${t.gp<0?'Rugi':'Laba'} ${money(Math.abs(t.gp))}</small></span></button>`).join('')}</div>`
 }
 function dashPage(){
- const [start,end,label]=getRange();
- const r=rollup(model.logs.filter(t=>t.date>=start&&t.date<=end));
+ const [start,end,label]=getRange(),logs=model.logs.filter(t=>t.date>=start&&t.date<=end),r=rollup(logs);
  const stock=model.items.filter(low),ready=model.menus.filter(m=>m.stock>0);
- const ranked=model.menus.map(m=>{const a=r.sales.filter(t=>t.menu===m.id);return {m,qty:sum(a,t=>t.qty),rev:sum(a,t=>t.total),gp:sum(a,t=>t.profit)}}).filter(t=>t.qty).sort((a,b)=>b.rev-a.rev);
- const kpi=(label,value,sub,icon,k,cls='')=>`<button type="button" class="metric card ${cls}" data-do="periodLog:${k}"><span>${ic(icon,19)}${label}</span><b data-money="${value}">${money(value)}</b><small>${sub}</small></button>`;
- return pageTitle('Dashboard',`<div class="segment">${[['day','Harian'],['week','7 hari'],['month','Bulanan']].map(([k,t])=>`<button type="button" data-do="period:${k}" aria-pressed="${k===period}">${t}</button>`).join('')}</div>`)+
- `<div class="periodPick">${iconBtn('shift:-1','prev','Periode sebelumnya')}<div>${ic('calendar',17)}<b>${label}</b></div><button type="button" data-do="shift:1" aria-label="Periode berikutnya" class="round"${end>=today()?' disabled':''}>${ic('next',20)}</button></div>
+ const kpi=(label,value,sub,icon,k,cls='')=>`<button type="button" class="metric card ${cls}" data-do="periodLog:${k}"><span>${label}<i>${ic(icon,18)}</i></span><b class="${Math.abs(value)>99999999?'longAmount':''}" data-money="${value}">${money(value)}</b><small>${sub}</small></button>`;
+ const range=`<div class="periodPick">${iconBtn('shift:-1','prev','Periode sebelumnya')}<div>${ic('calendar',16)}<b>${label}</b></div><button type="button" data-do="shift:1" aria-label="Periode berikutnya" class="round"${end>=today()?' disabled':''}>${ic('next',18)}</button></div>`;
+ const segments=`<div class="segment">${[['day','Harian'],['week','7 hari'],['month','Bulanan']].map(([k,t])=>`<button type="button" data-do="period:${k}" aria-pressed="${k===period}">${t}</button>`).join('')}</div>`;
+ return `<div class="dashTop"><h1>Dashboard</h1>${range}${segments}</div>
  <div class="metrics">
- ${kpi('Omzet',r.revenue,count(r.sales,x=>[x.qty,x.unit])+' terjual','money','sell','peach')}
- ${kpi('Laba kotor',r.profit,r.revenue?'Margin '+q(Math.round(1000*r.profit/r.revenue)/10)+'%':'Omzet dikurangi modal terjual','profit','sell',r.profit<0?'loss':'sage')}
+ ${kpi('Omzet',r.revenue,count(r.sales,x=>[x.qty,x.unit])+' terjual','money','sell','coral')}
+ ${kpi('Laba kotor',r.profit,r.revenue?'Margin '+q(Math.round(1000*r.profit/r.revenue)/10)+'%':'Belum ada penjualan','profit','sell',r.profit<0?'loss':'sage')}
  ${kpi('Belanja bahan',r.spent,r.buy.length+' transaksi','bag','buy')}
  ${kpi('Modal produksi',r.production,count(r.prod,x=>[x.qty,x.unit])+' dibuat','bowl','make')}</div>
- <div class="columns">
- <section class="card pad"><h3>${period==='day'?(r.sales.length>10?'Omzet per menu':'Omzet per penjualan'):'Omzet harian'}</h3>${salesChart(r.sales,start,end)}</section>
- <section class="card pad profitCard"><h3>Dari mana labanya?</h3>${line('Omzet',money(r.revenue))}${line('Modal yang terjual',money(r.cost))}${line('Laba kotor',money(r.profit),'big')}
- <small>Omzet dikurangi biaya bahan dan kemasan produk yang terjual. Belum termasuk upah, listrik, dan biaya lain.</small></section>
- </div>
- ${ranked.length?subhead('Penjualan per menu',btn('periodLog:sell','Lihat rincian'+ic('right',17),'link'))+`<div class="rows">${ranked.map(t=>`<button type="button" class="entry" data-do="menuDetail:${t.m.id}">${art(menuPic(t.m))}<div class="grow"><b>${esc(t.m.name)}</b><small>${q(t.qty)} ${t.m.unit} terjual</small></div><div class="logValue"><b>${money(t.rev)}</b><small>Laba ${money(t.gp)}</small></div>${ic('next',16)}</button>`).join('')}</div>`:''}
+ <div class="dashPanels">
+ <section class="card pad plotCard">${salesChart(r,start,end)}</section>
+ <section class="card pad portionCard">${splitRevenue(r)}</section>
+ <section class="card pad activityCard"><div class="split"><h3>Aktivitas terbaru</h3>${btn('periodLog:','Riwayat'+ic('next',16),'link')}</div>
+ ${logs.length?logsList(logs.slice(0,4)):`<div class="plainState">${art(9)}<p>Belum ada catatan di periode ini.</p>${btn('newLog','Catat transaksi','soft small')}</div>`}</section>
+ <section class="card pad rankCard"><div class="split"><h3>Menu terlaris</h3>${btn('periodLog:sell','Detail'+ic('next',16),'link')}</div>
+ ${rankDishes(r.sales)}</section></div>
  ${subhead('Stok saat ini')}<div class="columns stockCards">
- <section class="card pad"><div class="split"><h3>Siap dijual</h3>${goBtn('menus','Menu')}</div>${ready.length?ready.map(m=>line(esc(m.name),q(m.stock)+' '+m.unit)).join(''):`<p>Belum ada produk siap jual.</p>${btn('make','Catat produksi','link')}`}</section>
- <section class="card pad"><div class="split"><h3>Perlu dibeli</h3>${goBtn('stock','Stok')}</div>${stock.length?stock.map(i=>line(esc(i.name)+`<small>Sisa ${q(i.stock)} ${i.unit}</small>`,btn('buy:'+i.id,'Belanja','soft small'))).join(''):`<p>${db.items.length?'Semua bahan di atas stok minimum.':'Belum ada bahan.'}</p>`}</section></div>`
+ <section class="card pad"><div class="split"><h3>Siap dijual</h3>${goBtn('menus','Menu')}</div>${ready.length?ready.map(m=>`<button class="line readyLine" type="button" data-do="menuDetail:${m.id}">${menuArt(m)}<span class="grow">${esc(m.name)}</span><b>${q(m.stock)} ${m.unit}</b></button>`).join(''):`<p>Belum ada produk siap jual.</p>${btn('make','Catat produksi','link')}`}</section>
+ <section class="card pad"><div class="split"><h3>Perlu dibeli</h3>${goBtn('stock','Stok')}</div>${stock.length?stock.map(i=>line(esc(i.name)+`<small>Sisa ${q(i.stock)} ${i.unit}</small>`,btn('buy:'+i.id,'Belanja','soft small'))).join(''):`<p>${db.items.length?'Semua bahan di atas stok minimum.':'Belum ada bahan.'}</p>${!db.items.length?btn('item','Tambah bahan','link'):''}`}</section></div>`
 }
 
 /* settings */
@@ -725,12 +878,13 @@ function settings(){
 }
 function guide(){
  const steps=[['Bahan dan belanja','Daftarkan bahan mentah dan kemasan. Jika sudah punya stok, isi jumlah dan total modal awal. Catat setiap pembelian berikutnya lewat Catat belanja.'],
- ['Menu dan resep','Isi hasil satu batch dan harga jual. Tambahkan takaran bahan, lalu pilih satu patokan. Sebagai contoh, 4 bungkus Nutrijell untuk 40–44 cup. Gunakan takaran per cup untuk kemasan.'],
+ ['Menu dan resep','Pilih ikon atau isi satu emoji untuk setiap menu. Isi hasil satu batch dan harga jual. Tambahkan takaran bahan, lalu pilih satu patokan. Sebagai contoh, 4 bungkus Nutrijell untuk 40–44 cup. Gunakan takaran per cup untuk kemasan.'],
+ ['Mode Pembuatan','Buka Masak di HP atau Mode Pembuatan di komputer. Atur langkah untuk tiap menu. Isi menit dan detik untuk timer, atau kosongkan untuk langkah manual. Sesudah memasak, pilih Catat produksi untuk memperbarui stok.'],
  ['Produksi','Isi jumlah bahan patokan atau jumlah batch, lalu sesuaikan hasil aktual. Jika bahan kurang, catat belanjanya dulu.'],
  ['Penjualan','Pilih menu, isi jumlah terjual, dan periksa harga. Produk siap jual akan berkurang otomatis.'],
- ['Dashboard dan riwayat','Bandingkan omzet, belanja, dan laba kotor. Ketuk transaksi di Riwayat untuk mengoreksi data. Catatan dengan tanggal yang sama dihitung sesuai urutan simpan.'],
+ ['Dashboard dan riwayat','Pilih Harian, 7 hari, atau Bulanan. Sentuh batang untuk melihat omzet dan modal terjual. Kartu angka membuka rincian. Ketuk transaksi di Riwayat untuk mengoreksi data. Catatan dengan tanggal yang sama dihitung sesuai urutan simpan.'],
  ['Cara hitung modal','Harga bahan memakai rata-rata tertimbang stok yang masih ada saat pembelian. Modal per unit produk jadi juga dirata-ratakan dari stok tersisa dan produksi baru. Perubahan transaksi lama dapat mengubah laba setelahnya.']];
- panel({title:'Panduan singkat',nested:true,body:`<div class="steps">${steps.map(([title,desc],j)=>`<div>${art([1,6,4,5,9,8][j])}<div><b>${title}</b><p>${desc}</p></div></div>`).join('')}</div>`,foot:btn('back','Mengerti')})
+ panel({title:'Panduan singkat',nested:true,body:`<div class="steps">${steps.map(([title,desc],j)=>`<div>${art([1,6,7,4,5,9,8][j])}<div><b>${title}</b><p>${desc}</p></div></div>`).join('')}</div>`,foot:btn('back','Mengerti')})
 }
 function backup(){
  if(demo)return;
@@ -755,7 +909,7 @@ async function restoreFile(event){
   if(demo||!dialog.open)return;
   confirmPanel('Pulihkan data?',`<div class="trialHead">${art(9)}<div><h3>${esc(incoming.brand)}</h3><p>${desc}</p><small>${Number.isFinite(date.getTime())?date.toLocaleString('id-ID'):''}</small></div></div>`+
    hint('Seluruh catatan saat ini akan diganti oleh isi file ini.'+(link&&serverMode?' Perubahan juga akan diteruskan ke server dan perangkat lain.':'')+' Unduh cadangan lama terlebih dahulu jika masih diperlukan.','bad','danger')+btn('export','Unduh cadangan saat ini','link'), 'Ganti data',()=>{
-    change(d=>{for(const k of ['version','brand','owner','items','menus','logs'])d[k]=incoming[k]},true);go('home');notify('Data berhasil dipulihkan')
+    change(d=>{for(const k of ['version','brand','owner','items','menus','logs'])d[k]=incoming[k]},true);forgetCook();go('home');notify('Data berhasil dipulihkan')
    },true)
  }catch(ex){showError('Gagal membaca file. '+(ex instanceof SyntaxError?'Pilih file JSON yang sesuai.':ex.message))}
 }
@@ -942,8 +1096,317 @@ function installHelp(){
  (local?hint('Untuk memasang, buka alamat HTTPS aplikasi yang sudah dihosting.'):'')+`<p>${how}</p><small>Jika berpindah dari file atau alamat lain, gunakan fitur cadangan untuk membawa catatanmu.</small>`,foot:btn('back','Mengerti')})
 }
 
+/* kitchen-clock */
+// Selisih waktu absolut mencegah timer melambat saat browser menahan callback.
+function timerLeft(s,now=Date.now()){
+ return s.phase==='running'?Math.max(0,Math.min(s.length,s.until-now)):s.left
+}
+function setStep(s,index){
+ ok(Number.isInteger(index)&&index>=0&&index<=s.steps.length,'Langkah tidak ditemukan.');
+ const ms=(s.steps[index]?.seconds||0)*1000;
+ Object.assign(s,{index,phase:index===s.steps.length?'complete':'ready',left:ms,length:ms,until:0})
+}
+function newSession(m,batch,steps,sound){
+ const s={menu:m.id,steps:copy(steps),batch,sound,checked:[]};
+ setStep(s,0);return s
+}
+function advanceClock(s,action,now=Date.now()){
+ const left=timerLeft(s,now);
+ if(action==='tick'){
+  if(s.phase!=='running'||left>0)return false;
+  Object.assign(s,{phase:'elapsed',left:0,until:0});return true
+ }
+ if(action==='previous'&&s.index>0)setStep(s,s.index-1);
+ else if(s.phase==='complete')return false;
+ else if(action==='next')setStep(s,s.index+1);
+ else if(action==='reset')setStep(s,s.index);
+ else if(action==='toggle'&&s.phase==='running'){
+  Object.assign(s,{phase:left?'paused':'elapsed',left,until:0})
+ }else if(action==='toggle'&&left>0){
+  Object.assign(s,{phase:'running',until:now+left})
+ }else if(action==='extend'&&s.length>0){
+  ok(s.length<86400000,'Durasi maksimum satu langkah 24 jam.');
+  const extra=Math.min(60000,86400000-s.length);
+  s.length+=extra;s.left=left+extra;
+  if(s.phase==='running')s.until=now+s.left;
+  if(s.phase==='elapsed')s.phase='paused'
+ }else return false;
+ return true
+}
+function validSession(s){
+ return !!(s&&typeof s.menu==='string'&&validNum(s.batch,true)&&validSteps(s.steps)&&s.steps.length&&
+  Array.isArray(s.checked)&&s.checked.every(v=>typeof v==='string')&&typeof s.sound==='boolean'&&
+  ['ready','running','paused','elapsed','complete'].includes(s.phase)&&Number.isInteger(s.index)&&s.index>=0&&
+  (s.phase==='complete'?s.index===s.steps.length:s.index<s.steps.length)&&
+  [s.left,s.until,s.length].every(n=>Number.isSafeInteger(n)&&n>=0)&&s.left<=s.length&&s.length<=86400000)
+}
+function digital(ms){
+ const sec=Math.ceil(ms/1000),h=Math.floor(sec/3600);
+ return (h?pad(h)+':':'')+pad(Math.floor(sec/60)%60)+':'+pad(sec%60)
+}
+function timeLabel(sec){
+ return [Math.floor(sec/3600)?Math.floor(sec/3600)+' jam':'',Math.floor(sec/60)%60?Math.floor(sec/60)%60+' menit':'',sec%60?sec%60+' detik':''].filter(Boolean).join(' ')||'Manual'
+}
+/* kitchen-view */
+const sessionKey=DB_KEY+'.pembuatan';
+let cook=null,keepCook=null,audioEngine=null,clockJob=0;
+const clockNames={ready:'Siap dimulai',running:'Sedang berjalan',paused:'Dijeda',elapsed:'Waktu habis',complete:'Selesai'};
+function storeCook(){
+ if(demo||mode!=='saved')return;
+ try{if(cook)localStorage.setItem(sessionKey,JSON.stringify(cook));else localStorage.removeItem(sessionKey)}
+ catch{notify('Sesi memasak hanya tersimpan selama aplikasi terbuka.')}
+}
+function forgetCook(){cook=null;storeCook();clearTimeout(clockJob)}
+function restoreCook(){
+ if(mode!=='saved')return;
+ try{
+  const s=JSON.parse(localStorage.getItem(sessionKey));
+  if(validSession(s)&&dish(s.menu)){cook=s;view='kitchen';advanceClock(cook,'tick')}
+ }catch{/* Catatan usaha terpisah dari sesi timer. */}
+}
+function reconcileCook(){
+ if(cook&&!dish(cook.menu)){forgetCook();return}
+ if(cook&&advanceClock(cook,'tick')){storeCook();alarm(cook)}
+}
+addEventListener('storage',event=>{
+ if(event.key!==sessionKey)return;
+ let s;
+ try{s=JSON.parse(event.newValue)}catch{return}
+ if(s&&!validSession(s))return;
+ if(demo){keepCook=s;return}
+ cook=s;render()
+});
+// Setelah muat ulang, browser memerlukan sentuhan sebelum mengaktifkan audio kembali.
+document.addEventListener('pointerdown',()=>{if(cook?.sound&&cook.phase==='running'&&audioEngine?.state!=='running')enableSound()},{passive:true});
+function enableSound(){
+ try{
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  if(!Audio)return false;
+  if(!audioEngine||audioEngine.state==='closed')audioEngine=new Audio();
+  if(audioEngine.state==='suspended')audioEngine.resume().catch(()=>{});
+  return true
+ }catch{return false}
+}
+function alarm(s){
+ const alert='Waktu habis · '+s.steps[s.index].title;
+ if(!document.hidden){
+  if(dialog.open&&!hiding){
+   const note=document.createElement('div');note.className='clockAlert';note.role='status';
+   note.textContent=alert;$('.panelHead',sheet)?.append(note)
+  }else notify(alert)
+ }
+ if(!s.sound)return;
+ try{
+  navigator.vibrate?.([160,90,160]);
+  if(!audioEngine||audioEngine.state!=='running')return;
+  const ctx=audioEngine,at=ctx.currentTime;
+  const pulse=ctx.createOscillator(),gain=ctx.createGain();
+  pulse.frequency.value=880;
+  gain.gain.setValueAtTime(0,at);
+  gain.gain.linearRampToValueAtTime(.18,at+.025);
+  gain.gain.exponentialRampToValueAtTime(.0001,at+.86);
+  pulse.connect(gain).connect(ctx.destination);pulse.start(at);pulse.stop(at+.9)
+ }catch{/* Penanda visual selalu tersedia. */}
+}
+function paintTimer(){
+ clearTimeout(clockJob);
+ if(!cook)return;
+ if(advanceClock(cook,'tick')){
+  storeCook();alarm(cook);
+  if(view==='kitchen'){render();return}
+ }
+ const ms=timerLeft(cook);
+ const timer=$('[data-clock]',main);
+ if(timer){
+  const label=cook.phase==='complete'?'Selesai':cook.phase==='elapsed'?(view==='kitchen'?'00:00':'Waktu habis'):cook.length?digital(ms):'Manual';
+  if(timer.textContent!==label)timer.textContent=label
+ }
+ const ring=$('#clockRing');
+ if(ring)ring.style.setProperty('--remaining',String(cook.length?360*ms/cook.length:360)+'deg');
+ if(cook.phase==='running')clockJob=setTimeout(paintTimer,Math.max(30,Math.min(500,ms%1000+10)))
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)paintTimer()});
+window.addEventListener('pageshow',()=>paintTimer());
+function cookStrip(){
+ if(!cook||view==='kitchen')return '';
+ const m=dish(cook.menu),step=cook.steps[cook.index];
+ return `<button type="button" data-do="nav:kitchen" class="cookStrip">${ic('kitchen')}<span class="grow"><b>${esc(m.name)}</b><small>${step?esc(step.title):'Pembuatan selesai'}</small></span><strong data-clock></strong>${ic('next',18)}</button>`
+}
+function defaultSteps(m){
+ if(m.routine?.length)return copy(m.routine);
+ if(/puding vla/i.test(m.name))return puddingSteps();
+ return [{title:'Siapkan bahan',note:'Timbang semua bahan dan siapkan peralatan.',seconds:0},
+ {title:'Buat '+m.name,note:m.notes.slice(0,800),seconds:0},
+ {title:'Kemas dan hitung hasil',note:'Periksa jumlah yang siap dijual.',seconds:0}]
+}
+function routineForm(id,proceed=false){
+ const m=dish(id);
+ let rows=defaultSteps(m).map(t=>({...t,min:Math.floor(t.seconds/60),sec:t.seconds%60}));
+ const stepHtml=(t,i)=>`<section class="stepEdit" data-step="${i}">
+ <div class="stepHead"><b>Langkah ${i+1}</b>
+ ${reorder('raise','arrowUp','Naikkan',i,i===0)}${reorder('lower','arrowDown','Turunkan',i,i===rows.length-1)}${reorder('dropStep','trash','Hapus',i,rows.length===1)}</div>
+ ${field('Nama langkah',text('task'+i,t.title,'Contoh, aduk adonan',90))}
+ ${pair(field('Menit',num('minute'+i,t.min||'')),field('Detik',num('second'+i,t.sec||'')))}
+ ${field('Petunjuk <em>opsional</em>',`<textarea name="detail${i}" rows="2" maxlength="800" placeholder="Apa yang perlu dilakukan?">${esc(t.note)}</textarea>`)}</section>`;
+ function reorder(key,icon,title,i,disabled){
+  return `<button type="button" class="round ${key==='dropStep'?'danger':''}" data-do="${key}:${i}" aria-label="${title} langkah ${i+1}"${disabled?' disabled':''}>${ic(icon,17)}</button>`
+ }
+ function collect(v){
+  rows=rows.map((t,i)=>({title:v['task'+i],note:v['detail'+i],min:v['minute'+i],sec:v['second'+i]}))
+ }
+ function redraw(index){
+  $('#routineList').innerHTML=rows.map(stepHtml).join('');
+  const node=$(`[data-step="${index}"]`),body=$('.panelBody',sheet);
+  if(node)body.scrollTop+=node.getBoundingClientRect().top-body.getBoundingClientRect().top-12
+ }
+ function checkTimes(){
+  for(const [i,t] of rows.entries()){
+   if(!Number.isInteger(t.min)||!Number.isInteger(t.sec)||t.sec>59||t.sec<0||t.min<0||t.min*60+t.sec>86400){
+    throw Error(`Langkah ${i+1} perlu menit bulat dan detik 0–59, maksimal 24 jam.`)
+   }
+  }
+ }
+ panel({title:'Atur langkah',sub:esc(m.name),
+ body:`<p>Kosongkan durasi untuk langkah manual. Gunakan panah untuk mengubah urutan.</p><div id="routineList">${rows.map(stepHtml).join('')}</div>`+
+ btn('addStep','Tambah langkah','soft addStep'),
+ foot:btn('close','Batal','ghost')+submit(proceed?'Simpan & lanjut':'Simpan rutinitas'),
+ action(a,arg){
+  if(!['dropStep','raise','lower','addStep'].includes(a))return;
+  collect(readForm());
+  let i=Number(arg);
+  if(a==='dropStep'){
+   rows.splice(i,1);i=Math.min(i,rows.length-1)
+  }else{
+   checkTimes();
+   if(a==='addStep'){
+    ok(rows.length<60,'Maksimal 60 langkah per resep.');
+    i=rows.length;rows.push({title:'',note:'',min:0,sec:0})
+   }else{
+    const j=i+(a==='raise'?-1:1);
+    [rows[i],rows[j]]=[rows[j],rows[i]];i=j
+   }
+  }
+  redraw(i);return true
+ },
+ save(v){
+  collect(v);checkTimes();
+  const tasks=rows.map((t,i)=>({title:ruleName(t.title,'Nama langkah '+(i+1)),note:t.note,seconds:t.min*60+t.sec}));
+  ok(validSteps(tasks)&&tasks.length,'Lengkapi nama setiap langkah.');
+  finish(d=>{byId(d.menus,id).routine=tasks},'Rutinitas disimpan',proceed?()=>cookSetup(id):null)
+ }})
+}
+function kitchenPage(){
+ if(cook)return currentCook();
+ const title=pageTitle('Mode Pembuatan','',model.menus.length?'Pilih resep untuk mulai memasak atau atur langkah dan timer sendiri.':'');
+ if(!model.menus.length)return title+
+ `<section class="card cookIntro"><div>${menuArt({icon:10})}</div><div><span class="eyebrow">Simulasi resep</span><h2>Puding Vla</h2><p>Coba empat langkah dengan dua timer. Catatan usaha tetap terpisah.</p>
+ <div class="flexActions">${btn('kitchenDemo','Coba Puding Vla'+ic('right',17))}${btn('menu','Buat menu sendiri','ghost')}</div></div></section>`;
+ return title+`<div class="menuGrid">${model.menus.map(m=>{
+  const steps=defaultSteps(m),total=sum(steps,t=>t.seconds);
+  return `<section class="card menuCard cookCard"><div class="menuOpen">${menuArt(m)}<div class="grow"><h3>${esc(m.name)}</h3><small>${steps.length} langkah · ${total?'Timer '+timeLabel(total):'Tanpa timer'}</small>${pill(m.routine?.length?'Rutinitas tersimpan':'Langkah awal',m.routine?.length?'ok':'')}</div></div>
+   <div class="flexActions">${btn('routine:'+m.id,ic('edit',16)+'Atur langkah','ghost')}${btn('cookMenu:'+m.id,'Mulai'+ic('right',16))}</div></section>`
+ }).join('')}</div>`
+}
+function cookSetup(id){
+ if(cook){
+  go('kitchen');if(cook.menu!==id)notify('Akhiri sesi ini sebelum mulai membuat menu lain.');return
+ }
+ const m=dish(id),steps=defaultSteps(m);
+ panel({title:'Mulai pembuatan',sub:esc(m.name),body:
+ field('Jumlah batch',num('batch',1,'batch'),'Jumlah bahan mengikuti batch. Durasi setiap langkah tetap.')+
+ `<div class="preview" id="cookEstimate"></div>
+ <div class="split"><h3>Urutan langkah</h3>${btn('prepareEdit',ic('edit',15)+'Atur langkah','link')}</div>`+
+ `<div>${steps.map((s,i)=>line((i+1)+'. '+esc(s.title),timeLabel(s.seconds))).join('')}</div>
+ <label class="soundCheck"><input type="checkbox" name="sound" checked> Bunyi saat timer selesai</label>
+ <small>Biarkan aplikasi terbuka dan layar menyala agar bunyi terdengar. Timer tetap menghitung berdasarkan jam perangkat.</small>`,
+ foot:btn('close','Batal','ghost')+submit('Mulai pembuatan'),
+ refresh(v){
+  $('#cookEstimate').innerHTML=validNum(v.batch,true)?line('Perkiraan hasil',yieldRange(m,v.batch))+
+   (m.lines.length?line('Bahan patokan',q(m.lines.find(l=>l.item===m.base).qty*v.batch)+' '+rawMap(m.base).unit+' '+esc(rawMap(m.base).name)):''):'Isi jumlah batch lebih dari 0.'
+ },
+ action(a){if(a==='prepareEdit'){routineForm(id,true);return true}},
+ save(v){
+  ok(!cook,'Sesi pembuatan sudah aktif.');
+  natural(v.batch,'Jumlah batch harus lebih dari 0.');
+  ok(validNum(defaultYield(m,v.batch),true),'Hasil batch di luar batas pencatatan.');
+  if(v.sound&&!enableSound())notify('Bunyi tidak tersedia di browser ini.');
+  cook=newSession(m,v.batch,steps,v.sound);storeCook();go('kitchen')
+ }})
+}
+function ingredients(m,s){
+ if(!m.lines.length)return `<section class="card pad"><h3>Takaran bahan</h3><p>Resep ini belum punya takaran. Isi sebelum mencatat hasil produksi.</p>${btn('recipe:'+m.id,'Isi resep','link')}</section>`;
+ const items=usage(m.lines,s.batch,defaultYield(m,s.batch));
+ return `<section class="card pad ingredients"><div class="split"><h3>Cek bahan</h3>${pill(q(s.batch)+' batch')}</div>
+ ${items.map(l=>{
+  const raw=rawMap(l.item);
+  return `<label><input type="checkbox" data-ready="${l.item}" ${s.checked.includes(l.item)?'checked':''}><span class="grow">${esc(raw.name)}${l.qty>raw.stock?`<small>Kurang ${q(l.qty-raw.stock)} ${raw.unit}</small>`:''}</span><b>${q(l.qty)} ${raw.unit}</b></label>`
+ }).join('')}<small>Perkiraan untuk ${yieldRange(m,s.batch)}. Stok berubah setelah produksi disimpan.</small></section>`
+}
+function currentCook(){
+ const s=cook,m=dish(s.menu),step=s.steps[s.index],last=s.index+1===s.steps.length;
+ const title=`<div class="top cookTitle"><div class="cookDish">${menuArt(m)}<div><small>Mode Pembuatan · ${q(s.batch)} batch</small><h1>${esc(m.name)}</h1></div></div>${btn('endCook','Akhiri','ghost small')}</div>`;
+ const sequence=`<section class="card pad sequence"><div class="split"><h3>Langkah resep</h3>${pill(s.index+' dari '+s.steps.length+' selesai','ok')}</div>
+ <div class="seqProgress"><div style="width:${s.index/s.steps.length*100}%"></div></div>
+ ${s.steps.map((t,i)=>`<div class="seqLine ${i===s.index?'current':i<s.index?'passed':''}" ${i===s.index?'aria-current="step"':''}><span>${i<s.index?ic('check',16):i+1}</span><div class="grow"><b>${esc(t.title)}</b></div><small>${timeLabel(t.seconds)}</small></div>`).join('')}</section>`;
+ const finished=`<section class="card cookFace finished">${menuArt(m)}<h2>Pembuatan selesai!</h2><p>Perkiraan hasil ${yieldRange(m,s.batch)}. Catat jumlah yang benar-benar jadi agar stok diperbarui.</p>
+ ${btn('recordCook',m.lines.length?'Catat produksi':'Isi resep & catat produksi')}${btn('endCook','Selesai tanpa mencatat','link')}</section>`;
+ let face='';
+ if(step){
+  const run=s.phase==='running',elapsed=s.phase==='elapsed',manual=!step.seconds;
+  const timer=manual?`<div class="manualDish">${menuArt(m)}</div>`:`<div class="clockRing ${elapsed?'ringEnd':''}" id="clockRing"><div>
+   <b role="timer" data-clock>${digital(timerLeft(s))}</b><small role="status">${clockNames[s.phase]}</small></div></div>
+   <div class="timerControls">${iconBtn('timer:reset','history','Ulangi timer')}${btn('timer:toggle',ic(run?'pause':'play',17)+(run?'Jeda':s.phase==='ready'?'Mulai timer':elapsed?'Ulangi':'Lanjutkan'),elapsed?'soft':'primary')}${btn('timer:extend','Tambah 1 menit','ghost small')}</div>`;
+  face=`<section class="card cookFace"><span class="eyebrow">${ic(manual?'chef':'kitchen',16)}Langkah ${s.index+1} dari ${s.steps.length}</span>
+  <h2>${esc(step.title)}</h2>${step.note?`<p class="pre">${esc(step.note)}</p>`:''}${timer}
+  <div class="stepMoves">${s.index?iconBtn('timer:previous','prev','Langkah sebelumnya'):''}
+  ${btn('timer:next',(last?'Selesaikan pembuatan':'Langkah berikutnya')+ic(last?'check':'right',17),manual||elapsed?'primary':'soft')}</div>
+  ${!manual?`<small>${s.sound?'Bunyi aktif saat aplikasi terbuka.':'Bunyi dimatikan.'} Timer tidak memindahkan langkah otomatis.</small>`:''}</section>`
+ }
+ return title+`<div class="cookLayout"><div>${step?face:finished}</div><div>${sequence}${step?ingredients(m,s):''}</div></div>`
+}
+function onTimer(action){
+ if(!cook||view!=='kitchen')return;
+ const active=cook;
+ function apply(){
+  if(cook!==active)return;
+  if(action==='toggle'&&cook.sound)enableSound();
+  if(action==='toggle'&&cook.phase==='elapsed')advanceClock(cook,'reset');
+  if(!advanceClock(cook,action))return;
+  storeCook();render();
+  if(['previous','next'].includes(action))appViewport.scrollTop=0
+ }
+ if(['next','previous'].includes(action)&&timerLeft(cook)>0&&['paused','running'].includes(cook.phase)){
+  confirmPanel('Tinggalkan timer?',`<p>Sisa waktu di langkah ini akan dihapus jika kamu berpindah langkah.</p>`,'Pindah langkah',()=>{apply();closePanel()})
+ }else apply()
+}
+document.addEventListener('change',e=>{
+ if(!cook||!e.target.matches('[data-ready]'))return;
+ const item=e.target.dataset.ready;
+ cook.checked=cook.checked.filter(x=>x!==item);
+ if(e.target.checked)cook.checked.push(item);
+ storeCook()
+});
+function endCook(){
+ if(!cook)return;
+ confirmPanel('Akhiri pembuatan?',`<p>Timer dan progres sesi ini akan dihapus. Resep, rutinitas, dan stok tetap tersimpan seperti sebelumnya.</p>`,'Akhiri sesi',()=>{
+  forgetCook();go('kitchen')
+ })
+}
+function recordCook(){
+ if(!cook||cook.phase!=='complete')return;
+ const s=cook;
+ const proceed=()=>makeForm(null,s.menu,false,()=>{
+  if(cook===s)forgetCook();go('history')
+ },s);
+ if(!dish(s.menu).lines.length)return recipeForm(s.menu,proceed);
+ proceed()
+}
+
 /* start */
 const commands={
+ dashDemo:()=>demoStart("dashboard"),
+routine:id=>routineForm(id),cookMenu:cookSetup,kitchenDemo:()=>demoStart(true),timer:onTimer,endCook,recordCook,
+
  nav:id=>go(id),profile,settings,devices,guide,close:closePanel,back:backPanel,
  item:id=>itemForm(id),buy:id=>buyForm(null,id),menu:id=>menuForm(id),recipe:id=>recipeForm(id),make:id=>makeForm(null,id),sell:id=>sellForm(null,id),itemDetail,menuDetail,
  removeLog:id=>deleteEntry('logs',id),removeItem:id=>deleteEntry('items',id),removeMenu:id=>deleteEntry('menus',id),
@@ -955,7 +1418,7 @@ const commands={
  filter:id=>{filter=id||'';limit=30;refreshResults()},
  resetFilter:()=>{filter='';query='';fromDate=toDate='';limit=30;render()},
  more:()=>{limit+=30;refreshResults()},
- bar:(id,el)=>{$('#barTip').textContent=el.dataset.title+' · '+money(Number(el.dataset.amount));$$('.bar').forEach(b=>b.classList.toggle('active',b===el))}
+ selectDay:(id,el)=>selectDay(el)
 };
 document.addEventListener('click',e=>{
  const el=e.target.closest('[data-do]');if(!el||el.disabled)return;
@@ -979,7 +1442,7 @@ document.addEventListener('input',e=>{
 $('#backupFile').addEventListener('change',restoreFile);
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e});
 window.addEventListener('appinstalled',()=>{installEvent=null;notify('Aplikasi terpasang')});
-load();render(true);
+load();restoreCook();render(true);
 if('serviceWorker'in navigator&&/^https?:$/.test(location.protocol)){
  navigator.serviceWorker.register('./worker.js').catch(()=>notify('Mode offline belum siap. Coba lagi saat terhubung ke internet.'))
 }

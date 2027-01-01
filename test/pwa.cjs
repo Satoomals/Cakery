@@ -28,7 +28,7 @@ vm.runInNewContext(fs.readFileSync('docs/worker.js','utf8'),{URL,Request,fetch:n
 function event(name,request){let p=null;router[name]({request,respondWith:v=>p=v,waitUntil:v=>p=v});return p}
 async function check(){
  await event('install');await event('activate');
- assert.equal(files.length,14);assert.deepEqual(deleted,['dapur-manis:'+base+':previous']);
+ assert.equal(files.length,15);assert.deepEqual(deleted,['dapur-manis:'+base+':previous']);
  const home=new URL(manifest.start_url,base).href;
  for(const icon of manifest.icons){
   const b=fs.readFileSync('docs/'+icon.src);

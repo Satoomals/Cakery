@@ -2,8 +2,8 @@
 // Cache hanya untuk aset dan kode aplikasi, tidak untuk API atau catatan usaha.
 const scope=self.registration.scope;
 const prefix='dapur-manis:'+scope+':';
-const version=prefix+'49067aee3b4a';
-const files=['index.html', 'model.js', 'sync.js', 'app.js', 'style.css', 'manifest.webmanifest', 'assets/Fraunces_700Bold.woff', 'assets/Nunito_400Regular.woff', 'assets/Nunito_700Bold.woff', 'assets/bakery.webp', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/icon-maskable.png', 'assets/puding.webp'].map(f=>new URL(f,scope).href);
+const version=prefix+'f80be3f927b7';
+const files=['index.html', 'model.js', 'sync.js', 'app.js', 'style.css', 'manifest.webmanifest', 'assets/Fraunces_700Bold.woff', 'assets/Nunito_400Regular.woff', 'assets/Nunito_700Bold.woff', 'assets/bakery.webp', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/icon-maskable.png', 'assets/puding.webp', 'assets/menus.webp'].map(f=>new URL(f,scope).href);
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
   const cache=await caches.open(version);
